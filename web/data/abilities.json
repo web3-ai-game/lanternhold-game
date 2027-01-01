@@ -1,0 +1,16 @@
+{
+  "gcd": 1.5,
+  "bar": [
+    { "id": "charge", "cd": 15, "glyph": 9, "gain": 20, "dash": [21, 0.5], "gcd": false },
+    { "id": "smash", "cd": 0, "cost": 15 },
+    { "id": "bash", "cd": 9, "gain": 8 },
+    { "id": "quake", "cd": 8, "cost": 20 },
+    { "id": "whirl", "cd": 10, "cost": 25 },
+    { "id": "shout", "cd": 20, "gain": 25 },
+    { "id": "taunt", "cd": 8, "gcd": false },
+    { "id": "wall", "cd": 16, "cost": 30 },
+    { "id": "potion", "cd": 60, "item": "potion", "gcd": false },
+    { "id": "recall", "cd": 60, "glyph": 20, "cast": 4 }
+  ],
+  "extra": [ { "id": "mount", "cd": 0, "cast": 1.5 } ]
+}

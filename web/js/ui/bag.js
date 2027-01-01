@@ -1,0 +1,29 @@
+/* 背包視窗。左鍵拿起、再點放下，也能直接拖；Shift＋左鍵拆疊；右鍵使用；拿到視窗外放開是丟掉。只送指令，格子長怎樣由規則那邊說了算 */
+import { t, item, lang } from './i18n.js';
+import { Win, el, btn } from './win.js';
+const $ = q => document.querySelector(q);
+export const Q = ['#9D9D9D', '#F4EEDC', '#3FDC3A', '#4A9BFF', '#C06BFF', '#FF9A2E'];
+export const coins = n => [['g', Math.floor(n / 10000)], ['s', Math.floor(n / 100) % 100], ['c', n % 100]].filter(([k, v], i, a) => v || k === 'c' && a.every(q => !q[1])).map(([k, v]) => `<span class="co">${v}<i class="c${k}"></i></span>`).join('');
+export class Bag extends Win {
+  constructor(link, tip, ask) {
+    super('bag', 'bag', -22, -112); this.link = link; this.w = link.world; this.tip = tip; this.ask = ask; this.carry = null; this.cells = []; const g = el('div', 'bg'); this.body.append(g);
+    for (let i = 0; i < this.w.econ.slots; i++) { const b = el('button', 'cell', '<i></i><s></s><u></u>'); b.dataset.i = i; g.append(b); this.cells.push(b); b.addEventListener('pointerdown', e => this.down(e, i)); b.addEventListener('pointerenter', () => this.hover(i)); b.addEventListener('pointerleave', () => tip(null)); }
+    const f = el('div', 'bfoot'); f.append(btn('sort', () => link.order('bag.sort')), this.free = el('span', 'free'), this.money = el('span', 'money')); this.body.append(f); this.ghost = el('div', 'ghost', '<i></i><s></s>'); this.ghost.hidden = true; $('#hud').append(this.ghost); this.split();
+    addEventListener('pointermove', e => { if (this.carry) this.follow(e); }); addEventListener('pointerup', e => this.up(e)); addEventListener('pointerdown', e => { if (!this.sp.hidden && !this.sp.contains(e.target)) this.sp.hidden = true; if (this.carry && e.target.id === 'cv') { e.stopPropagation(); this.toss(); } }, true);
+  }
+  q(i) { return this.w.me.bag[i]; }
+  down(e, i) { e.preventDefault(); this.tip(null); if (e.button === 2) { if (this.carry) this.drop(); else if (this.q(i)) this.link.order('bag.use', { slot: i }); return; } if (e.button) return; if (this.carry) { this.place(i); return; } const q = this.q(i); if (!q) return; if (e.shiftKey && q.n > 1) { this.openSplit(i, q); return; } this.pick(i, null, e); this.from = [e.clientX, e.clientY]; }
+  pick(i, n, e) { const q = this.q(i); this.carry = { i, n, id: q.id }; this.ghost.hidden = false; this.ghost.style.setProperty('--i', `url(../assets/ui/${q.id}.webp)`); this.ghost.children[1].textContent = (n || q.n) > 1 ? n || q.n : ''; if (e) this.follow(e); this.paint(); }
+  follow(e) { this.ghost.style.transform = `translate(${e.clientX - 20}px, ${e.clientY - 20}px)`; }
+  /* 拖曳放開：移動超過 6px 才算拖，否則是「拿在手上」等下一次點 */
+  up(e) { if (!this.carry || !this.from) return; const far = Math.hypot(e.clientX - this.from[0], e.clientY - this.from[1]) > 6; this.from = null; if (!far) return; const o = document.elementFromPoint(e.clientX, e.clientY), c = o?.closest?.('.cell'); if (c) this.place(+c.dataset.i); else if (o?.id === 'cv') this.toss(); else this.drop(); }
+  place(i) { const c = this.carry; this.drop(); if (c.i !== i) this.link.order('bag.move', { from: c.i, to: i, ...(c.n ? { n: c.n } : {}) }); }
+  drop() { this.carry = null; this.from = null; this.ghost.hidden = true; this.paint(); }
+  toss() { const c = this.carry, q = this.q(c.i); this.drop(); if (!q || q.id !== c.id) return; const n = c.n || q.n; this.ask(t('toss')(item(c.id)[0], n), () => this.link.order('bag.drop', { slot: c.i, n })); }
+  split() { const s = this.sp = el('div', 'split', '<button class="kn">−</button><input inputmode="numeric" maxlength="4"><button class="kn">+</button>'); s.hidden = true; const [a, i, b] = s.children, set = v => { i.value = Math.max(1, Math.min(this.smax, v | 0)); }; a.addEventListener('click', () => set(+i.value - 1)); b.addEventListener('click', () => set(+i.value + 1)); const go = () => { set(+i.value || 1); s.hidden = true; const r = s.getBoundingClientRect(); this.pick(this.si, +i.value, { clientX: r.left, clientY: r.top }); }; i.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') go(); else if (e.key === 'Escape') s.hidden = true; }); s.append(btn('ok', go)); $('#hud').append(s); this.sset = set; }
+  openSplit(i, q) { this.si = i; this.smax = q.n - 1; const s = this.sp, r = this.cells[i].getBoundingClientRect(); s.hidden = false; this.sset(Math.floor(q.n / 2)); s.style.left = `${Math.max(6, Math.min(innerWidth - s.offsetWidth - 6, r.left - 70))}px`; s.style.top = `${r.top - s.offsetHeight - 6}px`; s.children[1].focus(); s.children[1].select(); }
+  hover(i) { const q = this.q(i); if (!q || this.carry) return this.tip(null); const d = this.w.econ.items[q.id], [n, x] = item(q.id); this.tip(this.cells[i], `<h3 style="color:${Q[d.q]}">${n}</h3><p><span>${t('q')[d.q]}</span><span>${t('stack')(q.n, d.stack)}</span></p><div>${x}</div>${d.use ? `<p class="hint">${t('rmb')}</p>` : ''}`); }
+  paint() { if (this.rev === this.w.rev + lang() && this.cp === this.carry) return; this.rev = this.w.rev + lang(); this.cp = this.carry; const m = this.w.me, D = this.w.econ.items; let used = 0; this.cells.forEach((b, i) => { const q = m.bag[i], d = q && D[q.id]; b.classList.toggle('has', !!q); b.classList.toggle('held', this.carry?.i === i && !this.carry.n); b.setAttribute('aria-label', q ? `${item(q.id)[0]} ${q.n}` : t('empty')); if (!q) return; used++; b.style.setProperty('--i', `url(../assets/ui/${q.id}.webp)`); b.style.setProperty('--q', d.q > 1 ? Q[d.q] : '#0000'); b.children[1].textContent = q.n > 1 ? q.n : ''; b.children[2].textContent = d.q > 1 ? '◆'.repeat(d.q - 1) : ''; }); this.free.textContent = `${used} / ${m.bag.length}`; this.money.innerHTML = `<span class="co" title="${t('supply')}">${m.supply}<i class="su"></i></span>${coins(m.coin)}`; }
+  draw() { this.rev = null; this.paint(); }
+  onshow(v) { if (!v) { this.sp.hidden = true; this.tip(null); if (this.carry) this.drop(); } }
+}

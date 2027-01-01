@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.DS_Store
+*.blend1
+.env
+.env.*
+.wrangler/
+wrangler.local.jsonc
+node_modules/
+/data/

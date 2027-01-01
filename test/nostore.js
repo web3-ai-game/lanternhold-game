@@ -1,0 +1,3 @@
+/* 瀏覽器不給存（無痕、封鎖）：照樣能玩，但畫面要一直講明沒在存檔。node test/shot.mjs <暫存>/n.jpg 1440 900 1 mouse "" test/nostore.js */
+await S('Page.addScriptToEvaluateOnNewDocument', { source: 'Object.defineProperty(globalThis, "indexedDB", { value: { open() { throw new Error("blocked"); } } })' }); await S('Page.reload'); for (let i = 0; i < 60; i++) { await sleep(300); if (await ev('!!globalThis.__lh?.ready').catch(() => false)) break; } await sleep(1800);
+const r = await ev('[__lh.link.can, document.querySelector("#nosave").hidden, document.querySelector("#nosave").textContent]'); log(!r[0] && !r[1] ? '✓ 沒得存時有警告：' + r[2] : '不過：' + r); await shot(out);

@@ -1,0 +1,20 @@
+/* v1：名字、崗位、三十天、v5 舊存檔 */
+import test from 'node:test'; import assert from 'node:assert/strict'; import { readFileSync } from 'node:fs';
+import { map, abil, econ, T0 } from './data.mjs'; import { Host } from '../web/js/link/host.js'; import { unpack } from '../web/js/sim/save.js'; import { STEP } from '../web/js/sim/world.js'; import { NAME, JOBS } from '../web/js/ui/lifewords.js'; import { FOLK } from '../web/js/ui/holdwords.js'; import { count } from '../web/js/sim/bag.js'; import { ready } from '../web/js/sim/errand.js';
+const DATA = { map, abil, econ }, H = 36e5, DAY = 864e5, mk = (o = {}) => new Host(DATA, { seed: 7, now: T0 + 2 * H, tz: 480, ...o }), { hypot, abs } = Math, zero = w => assert.deepEqual(w.audit(), {}), R = econ.life.roster;
+test('名字：居民之間、居民與追隨者都不重名（三種語言，連名帶姓與只看名字）', () => {
+  for (const i of [0, 1, 2]) for (const cut of [s => s, s => s.split(/[ ・]/)[0]]) { const l = [...R.map(r => NAME[r.id][i]), ...Object.keys(econ.hold.folk).map(k => FOLK[k][i])].map(cut); assert.equal(l.length, R.length + 20); assert.deepEqual(l.filter((s, j) => l.indexOf(s) !== j), []); }
+  assert.equal(new Set(R.map(r => r.job)).size, 24); for (const i of [0, 1, 2]) assert.equal(new Set(R.map(r => JOBS[r.job][i])).size, 24);
+});
+test('崗位：白天三個時段，每個崗位都有人，大半時間在做那件事', () => {
+  const on = {}, all = {}; for (const t of [2, 5, 8]) { const h = mk({ now: T0 + t * H }), w = h.world, seen = new Set(); for (let i = 0; i < 60 * 600; i++) { h.frame({ dt: STEP, now: w.now, c: { mx: 0, mz: 0 } }); if (i % 60) continue; for (const r of R) { if (h.life.hour(w) < r.wake + .5) continue; const b = h.life.b[r.id], e = w.ents.get(r.id), work = b.act === 'haul' || b.act === 'shift' && (Array.isArray(r.post[0]) || e.pose === r.act); all[r.id] = (all[r.id] || 0) + 1; if (work) { on[r.id] = (on[r.id] || 0) + 1; seen.add(r.id); } } } assert.deepEqual(R.filter(r => !seen.has(r.id) && h.life.hour(w) > r.wake + 1).map(r => r.id + ' ' + t), []); zero(w); }
+  const p = R.map(r => [r.job, on[r.id] / all[r.id]]).sort((a, b) => a[1] - b[1]); console.log('在崗比例：' + p.map(([k, v]) => `${k} ${(v * 100).toFixed(0)}%`).join('、')); for (const [k, v] of p) assert.ok(v >= .5, k);
+});
+test('夜班：凌晨兩點，巡夜與顧燈的人還在崗，其他人在睡', () => {
+  const h = mk({ now: T0 }), w = h.world; h.skip(w.now + ((26 - h.life.hour(w)) % 24) * H); w.folk.get('player').errand.list = []; w.folk.get('player').errand.first = 5; const on = {}; for (let i = 0; i < 60 * 300; i++) { h.frame({ dt: STEP, now: w.now, c: { mx: 0, mz: 0 } }); if (i % 60) continue; for (const id in h.life.b) if (h.life.b[id].act !== 'sleep') on[id] = (on[id] || 0) + 1; } console.log('凌晨醒著', JSON.stringify(on)); const late = R.filter(r => r.late).map(r => r.id); for (const id of late) assert.equal(on[id], 300, id); assert.ok(Object.keys(on).length <= late.length + 5); zero(w);
+});
+test('三十天：24 人帳平無負數；沒做的託付不扣東西；深夜有事的人還醒著；v5 舊存檔升級玩家東西不變', () => {
+  const h = mk({ now: T0 }), w = h.world, f = w.folk.get('player'), c = f.coin, bag = JSON.stringify(f.bag); for (let d = 1; d <= 30; d++) { h.life.pass(w, T0 + d * DAY); zero(w); for (const q of w.folk.values()) assert.ok(q.coin >= 0 && q.supply >= 0 && q.bag.every(b => !b || b.n > 0)); assert.equal(f.errand.list.length, 4); assert.equal(new Set(f.errand.list.map(q => q.by)).size, 4); } assert.equal(f.coin, c); assert.equal(JSON.stringify(f.bag), bag);
+  h.skip(w.now + ((26 - h.life.hour(w)) % 24) * H); for (let i = 0; i < 60 * 90; i++) h.frame({ dt: STEP, now: w.now, c: { mx: 0, mz: 0 } }); for (const q of f.errand.list) assert.notEqual(w.ents.get(q.by).rest?.k, 'bed', q.by); const t2 = h.save(w.now); assert.doesNotThrow(() => unpack(t2, econ));
+  const text = readFileSync(new URL('./m5.save.json', import.meta.url), 'utf8'), o = JSON.parse(text); assert.equal(o.v, 5); const g = mk({ text, now: o.state.now + 1000 }), p = g.world.folk.get('player'), { errand, ...rest } = JSON.parse(JSON.stringify(p)); assert.deepEqual(rest, o.state.folk.player); assert.equal(errand.first, 5); assert.equal(errand.list.length, 4); assert.equal(g.world.folk.size, 25); zero(g.world); g.skip(g.world.now + DAY); zero(g.world);
+});

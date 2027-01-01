@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1B1612">
+<title>Lanternhold · Test Build</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 3l11 6.5v13L16 29 5 22.500v-13z' fill='%2322304F'/%3E%3Ccircle cx='16' cy='16' r='6.500' fill='%23F2A541'/%3E%3C/svg%3E">
+<link rel="preload" as="image" href="assets/ui/load.webp">
+<link rel="stylesheet" href="css/hud.css">
+<link rel="stylesheet" href="css/hold.css">
+<script type="importmap">{ "imports": { "three": "./vendor/three/three.webgpu.js", "three/webgpu": "./vendor/three/three.webgpu.js", "three/tsl": "./vendor/three/three.tsl.js", "three/addons/": "./vendor/three/addons/" } }</script>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div id="hud">
+  <div id="unit"><div class="ch" id="hp"><i class="lag"></i><i class="fill"></i></div><div class="ch" id="rage"><i class="fill"></i></div><div class="fr"></div><i class="hole"></i><strong data-t="name"></strong><b class="tx hp"></b><b class="tx rage"></b><span class="lv"></span></div>
+  <div id="mm"><canvas width="462" height="462"></canvas><i class="glass"></i><div class="fr"></div><b class="n" data-t="north"></b><p id="zone"></p><button class="kn" id="zin" data-a="zin">+</button><button class="kn" id="zout" data-a="zout">−</button><button id="clock"></button><small data-t="test"></small></div>
+  <button class="kn" id="lang" data-t="lang" data-a="langs" aria-expanded="false" aria-controls="langs"></button><div id="langs" hidden></div>
+  <div id="tags"></div>
+  <div id="err" role="status"></div>
+  <div id="cast"><div class="ch"><i></i></div><div class="fr"></div><b></b><u></u></div>
+  <div id="hint"><p class="k" data-t="keys"></p></div>
+  <div id="bar"><div class="ch" id="xp"><i></i></div><div class="fr"></div><div id="slots"></div></div>
+  <button id="ride" data-a="ride"><i></i><span class="rim"></span><em>G</em></button>
+  <button class="rb" id="bbag" data-a="bag"><i></i><span class="rim"></span><em>B</em></button><button class="rb" id="bpro" data-a="pro"><i></i><span class="rim"></span><em>K</em></button><button class="kn" id="bmenu" data-a="menu">≡</button>
+  <button class="rb" id="bplot" data-a="w_build"><i></i><span class="rim"></span><em>P</em><s hidden></s></button><button class="rb" id="bquest" data-a="w_quest"><i></i><span class="rim"></span><em>L</em><s hidden></s></button><button class="rb" id="bdecor" data-a="w_decor"><i></i><span class="rim"></span><em>H</em></button>
+  <div id="buffs"></div><div id="fish" hidden><div class="ft"><i class="fz"></i><i class="fk"></i></div><div class="fp"><i></i></div><b></b></div>
+  <div id="use"><kbd>F</kbd><span></span></div>
+  <div id="loot" role="status"></div><div id="nosave" data-t="nosaveT" hidden></div>
+  <div id="zn" role="status"></div>
+  <div id="atlas" hidden role="dialog" aria-modal="true"><canvas></canvas><h2 data-t="atlas"></h2><button class="kn" id="ax" data-a="close">×</button></div>
+  <div id="tip"></div>
+  <pre id="stats" hidden></pre>
+</div>
+<div id="halt" hidden><div><h2 data-t="title"></h2><p></p></div></div>
+<div id="load"><div class="ring"><i></i></div><h1 data-t="title"></h1><p data-t="loading"></p><div class="bar"><div class="ch"><b></b></div><div class="fr"></div></div><small data-t="test"></small></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

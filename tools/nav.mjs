@@ -1,0 +1,13 @@
+/* 可走圖：node tools/nav.mjs 重算 web/data/nav.json。地圖、擺設、碰撞改過就要重跑（test/life.test.mjs 會抽查對不對得上） */
+import { writeFileSync } from 'node:fs'; import { map } from '../test/data.mjs'; import { makeLayout } from '../web/js/sim/layout.js'; import { makeTerrain } from '../web/js/sim/terrain.js'; import { encode, Nav } from '../web/js/sim/nav.js';
+const L = makeLayout(map), T = makeTerrain(map, L), x0 = -210, n0 = -170, w = 400, h = 215, g = new Uint8Array(w * h), y = new Float32Array(w * h), H = T.home;
+for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const x = x0 + i + .5, n = n0 + j + .5, z = -n, c = j * w + i, f = y[c] = T.height(x, z); if (H) { const [u, v] = H.local(x, n); if (H.over(u, v, .2) && v > 4.2) continue; } if (T.room(x, n)) continue; if (T.free(x, z, .62, f)) g[c] = L.road(x, n) < -.3 ? 3 : 2; else if (T.free(x, z, .42, f)) g[c] = 1; }
+/* 兩格之間要真的走得過去：中點也站得住、高低差走得上 */
+const ok = (a, b) => { const [x, n] = [(a % w + b % w) / 2 + x0 + .5, (Math.floor(a / w) + Math.floor(b / w)) / 2 + n0 + .5]; return Math.abs(y[a] - y[b]) < .9 && T.free(x, -n, .38, Math.max(T.height(x, -n), Math.min(y[a], y[b]))); };
+for (let c = 0; c < g.length; c++) if (g[c]) { let bad = 0; for (const d of [1, -1, w, -w]) if (g[c + d] && !ok(c, c + d)) bad++; if (bad > 1) g[c] = 0; else if (bad) g[c] = 1; }
+/* 只留廣場走得到的那一片 */
+const nav = new Nav({ x0, n0, w, h, g: encode(g) }), s = nav.close(0, -9), seen = new Uint8Array(g.length), q = [s]; seen[s] = 1; while (q.length) { const c = q.pop(); for (const d of [1, -1, w, -w]) if (g[c + d] && !seen[c + d]) { seen[c + d] = 1; q.push(c + d); } } let n = 0; for (let c = 0; c < g.length; c++) if (!seen[c]) g[c] = 0; else n++;
+writeFileSync(new URL('../web/data/nav.json', import.meta.url), JSON.stringify({ x0, n0, w, h, g: encode(g) })); console.log('可走', n, '格');
+const N2 = new Nav({ x0, n0, w, h, g: encode(g) }), P = { hall: [L.hallDoor.x, L.hallDoor.n], mine: [160, 12], pier: [-182, -128], herb: [78, -25], ah: [L.mart.ah.x + 1, L.mart.ah.n - 1.5], inn: [L.mart.inn.x, L.mart.inn.n + 1.5], home: H.world(0, 0), van: [L.mart.van.x, L.mart.van.n + 1.5], camp: [-27, -32.5], ...Object.fromEntries([...T.rooms.values()].map(r => [r.id, r.world(...r.out)])) };
+for (const k in P) { const t = performance.now(), r = N2.find(.4, -8.6, ...P[k]), d = performance.now() - t; if (!r || d > 12) console.log(k, P[k].slice(0, 2).map(v => v.toFixed(0)).join(), r ? r.length + ' 點 ' + d.toFixed(1) + 'ms' : '走不到'); }
+let miss = 0; for (const [id, p] of L.spots) if (!p.deep) { const c = N2.close(p.x, p.n, 2); if (c < 0 || Math.hypot(N2.mid(c)[0] - p.x, N2.mid(c)[1] - p.n) > 2.4) miss++; } console.log('走不到的採集點', miss, '/', L.spots.size);
