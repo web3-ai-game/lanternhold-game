@@ -39,7 +39,7 @@ export class Works {
     else if (e.id === 'blast') { p.y += .7; this.fx.spray(p, 70, ['#FFB040', '#FF7020', '#FFE9A0'], { v: 7, up: 4, life: .9, size: .075, floor: p.y - .6 }); this.fx.spray(p, 34, ['#5A5248', '#6A6258'], { v: 4.5, up: 5, life: 1.5, size: .11, floor: p.y - .6, k: .9 }); this.flash.position.copy(p); this.ft = 0; }
     else if (e.id === 'splash') { p.y = (e.y ?? this.w.map.lake.level) + .05; this.fx.spray(p, 34, ['#DDF2FF', '#9CCBE8'], { v: 1.8, up: 4.2, life: .8, size: .045, floor: p.y }); }
   }
-  update(dt, e, P, a = 1) {
+  update(dt, e, P) {
     const w = this.w, t = performance.now() / 1000, fx = this.fx, T = this.tools, an = P.anim, B = P.bones, job = an.job, yaw = P.g.rotation.y; if (w.wild !== this.wild) { this.wild = w.wild; this.nodes(); } this.weather(dt);
     /* 手上拿什麼：採礦用鎬、採藥用鐮、釣魚用竿；煉金附魔寫字不拿錘 */
     const tool = e.mount ? null : { mine: e.casting?.pro || e.casting?.id === 'dig' ? 'pick' : 'axe', herb: 'sickle', fish: 'rod' }[job] || (an.tap ? 'mallet' : null), bare = tool || job === 'craft' || e.glide; for (const k of ['pick', 'sickle', 'rod', 'mallet', 'axe']) { const g = T[k]; g.visible = tool === k; if (g.visible) { g.position.copy(an.rest.hammer); g.rotation.copy(B.hammer.rotation); if (k === 'pick') g.rotateY(PI / 2); } } if (!e.mount) { B.hammer.scale.setScalar(bare ? .001 : 1); B.shield.scale.setScalar(e.glide ? .001 : 1); }
@@ -58,6 +58,6 @@ export class Works {
     /* 附魔與染色：烈焰跟著錘頭冒火星，燈油讓腰燈更亮 */
     const b = e.buffs || {}, U = W.U; U.dyeK.value += ((e.dye ? 1 : 0) - U.dyeK.value) * min(1, dt * 4); if (e.dye) U.dye.value.set(DYE[e.dye]); U.flame.value += ((b.ench_flame ? 1 : 0) - U.flame.value) * min(1, dt * 3); if (b.ench_flame && !bare && (this.ht = (this.ht || 0) - dt) < 0) { this.ht = .07; const p = B.hammer.localToWorld((this._h ||= V()).set((Math.random() - .5) * .34, .62 + Math.random() * .24, (Math.random() - .5) * .30)); fx.add(p, [0, .7, 0], Math.random() < .5 ? '#FF8A2A' : '#FFC24A', .55, .034, { g: -1.4 }); }
     if (b.swift && e.speed > 3 && (this.st = (this.st || 0) - dt) < 0) { this.st = .05; fx.add(V(e.x + (Math.random() - .5) * .5, e.y + .1 + Math.random() * .5, e.z + (Math.random() - .5) * .5), [0, .3, 0], '#8AE0FF', .5, .024, { g: 0 }); }
-    this.yard.update(dt, e); this.den.update(dt, e, P, a); this.rooms?.update(dt, e); { const n = U.night.value * (1 - (this.v.indoor || 0)); this.v.lampL.intensity = (b.oil ? .62 : .22) + n * (b.oil ? 2.2 : 1.0); this.v.lampL.distance = (b.oil ? 7 : 4) + n * (b.oil ? 9 : 5); }      /* 夜裡出門全靠腰燈，添了燈油照得更遠 */ U.lamp.value.copy(this.lamp0).multiplyScalar(b.oil ? 1.6 : 1); fx.update(dt);
+    this.yard.update(dt, e); this.den.update(dt, e, P); this.rooms?.update(dt, e); { const n = U.night.value * (1 - (this.v.indoor || 0)); this.v.lampL.intensity = (b.oil ? .62 : .22) + n * (b.oil ? 2.2 : 1.0); this.v.lampL.distance = (b.oil ? 7 : 4) + n * (b.oil ? 9 : 5); }      /* 夜裡出門全靠腰燈，添了燈油照得更遠 */ U.lamp.value.copy(this.lamp0).multiplyScalar(b.oil ? 1.6 : 1); fx.update(dt);
   }
 }

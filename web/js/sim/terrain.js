@@ -58,7 +58,7 @@ export function makeTerrain(map, lay) {
   /* 從 p 往 d 走多遠會撞到地面、牆、屋或礦道頂（鏡頭用） */
   function ray(p, d, maxd, step = .2) {
     /* 在屋裡或地下室：鏡頭留在有空氣的地方 */
-    if (home && (under(p[0], -p[2], p[1] - .6) || hut(p[0], -p[2], -.3))) { for (let t = step; t <= maxd; t += step) if (!home.air(...home.local(p[0] + d[0] * t, -p[2] - d[2] * t), p[1] + d[1] * t)) return t - step; return maxd; }
+    if (home && (under(p[0], -p[2], p[1] - .6) || hut(p[0], -p[2], -.3))) { maxd = min(maxd, home.shaftRay(...home.local(p[0], -p[2]), d[0] * home.c - d[2] * home.s, -d[2] * home.c - d[0] * home.s)); for (let t = step; t <= maxd; t += step) if (!home.air(...home.local(p[0] + d[0] * t, -p[2] - d[2] * t), p[1] + d[1] * t)) return t - step; return maxd; }
     /* 平常離牆留 .45。人貼著牆時頭已經在這一圈裡，那面牆就只留「人離它多遠」，不然鏡頭會整個撞到臉上 */
     const gap = (o, x, n) => o.k === 0 ? hypot(max(0, abs((x - o.x) * o.c + (n - o.n) * o.s) - o.w / 2), max(0, abs((n - o.n) * o.c - (x - o.x) * o.s) - o.d / 2)) : o.k === 1 ? hypot(x - o.x, n - o.n) - o.r : segDist(x, n, o.a, o.b) - o.r, room0 = new Map(), keep = o => { let m = room0.get(o); if (m === undefined) room0.set(o, m = min(o.k === 0 ? .45 : .3, gap(o, p[0], -p[2]) - .03)); return m; };
     let R = room(p[0], -p[2], p[1] - .6), Z = 1, own = R; const top = ceil(p[0], p[2]) < Infinity;
