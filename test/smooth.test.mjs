@@ -55,3 +55,10 @@ const ROADS = {
   升降板下: { secs: 30, place: inHome(0, 0, CORE.v), go: 6, drop: 50 }, 升降板上: { secs: 30, place: inHome(6, 0, CORE.v), go: 0, drop: 50 },
 };
 for (const name in ROADS) test(`畫面跟規則走同一條路：${name}`, () => { for (const mount of [false, true]) for (const hz of [30, 60]) for (const l in LATE) { const why = `${mount ? '騎乘' : '步行'} ${hz} 格 ${l}`, o = follow({ ...ROADS[name], hz, mount, late: LATE[l] }); assert.ok(o.n > hz, why + ' 沒量到'); assert.ok(o.drop >= (ROADS[name].drop || 0), `${why} 只走了高低差 ${o.drop.toFixed(1)}`); assert.ok(o.off < .005, `${why} 位置差 ${(o.off * 100).toFixed(1)} cm`); assert.ok(o.yaw < .01, `${why} 朝向差 ${o.yaw.toFixed(3)}`); assert.ok(o.gap < .005, `${why} 腳離板 ${(o.gap * 100).toFixed(1)} cm`); assert.ok(o.pump <= 1, `${why} 鏡頭忽遠忽近 ${o.pump} 次`); } });
+
+/* 自家屋子比溪谷和橋頭高：只看高度，走到那裡外面整個世界會被關掉（曾經全黑，只剩人） */
+test('在屋外低處不算地下，六層和升降井才算', () => {
+  const h = new Host({ map, abil, econ }, { seed: 7, now: T0, tz: 480, bots: 0 }), w = h.world, f = w.folk.get('player'), T = w.terrain, G = T.home; f.home.lv = 5; f.home.dug = 6; H.shape(w); let low = 0;
+  for (let x = -60; x <= 60; x++) for (let n = -60; n <= 60; n++) { const a = G.x + x, b = G.n + n; if (G.over(...G.local(a, b), 1)) continue; const y = T.height(a, -b); if (y - G.y0 > -.6) continue; low++; assert.ok(!G.beneath(a, b, y), `(${a.toFixed(0)}, ${b.toFixed(0)}) 被當成地下`); }
+  assert.ok(low > 500, '沒取到低處：' + low); for (const F of G.F) for (const [u, v] of [[0, 0], [2, -3], [0, CORE.v]]) assert.ok(G.beneath(...G.world(u, v), F.y), `第 ${G.F.indexOf(F)} 層 (${u}, ${v}) 沒算進來`);
+});

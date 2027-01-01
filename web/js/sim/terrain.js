@@ -34,7 +34,11 @@ export function makeTerrain(map, lay) {
   const home = lay.home ? new Home(lay.home) : null;
   /* 自家屋子：腳在地面以下很多才算進了地下室；hut 是地面上房子那一塊 */
   const hut = (x, n, m = 0) => home && abs(x - home.x) < 13 && abs(n - home.n) < 13 && home.over(...home.local(x, n), m);
-  const under = (x, n, feet) => !!home && feet !== undefined && !room(x, n, feet) && (hut(x, n, -.4) ? feet < home.y0 - .9 : home.near(x, n) && feet < base(x, n) - 1.5); if (home) home.under = under;
+  const under = (x, n, feet) => !!home && feet !== undefined && !room(x, n, feet) && (hut(x, n, -.4) ? feet < home.y0 - .9 : home.near(x, n) && feet < base(x, n) - 1.5); if (home) {
+    home.under = under;
+    /* 人真的在自家屋子或地下室的範圍內。附近的溪谷和街道比屋子低，只看高度會把站在街上的人當成在地下，外面整個變黑 */
+    home.beneath = (x, n, feet) => home.over(...home.local(x, n)) || under(x, n, feet);
+  }
   const base = (x, n) => x > Y[0] && x < Y[2] && n > Y[1] && n < Y[3] ? ground(x, n) : land(x, n);
   const bare = (x, z) => { let h = base(x, -z); for (const p of Pf.at(x, -z)) if (abs(x - p.x) < p.w / 2 && abs(-z - p.n) < p.d / 2) h = max(h, p.h); return h; };      // 不管屋裡地板的地面高
   function height(x, z, feet) { const n = -z; if (home) { if (under(x, n, feet)) return home.height(...home.local(x, n), feet); if (hut(x, n)) return home.height(...home.local(x, n), feet ?? home.y0); } const R = room(x, n, feet); if (R) return R.y0 + R.height(...R.local(x, n), feet === undefined ? 0 : (feet - R.y0) / R.s) * R.s; let h = base(x, n); for (const p of Pf.at(x, n)) if (abs(x - p.x) < p.w / 2 && abs(n - p.n) < p.d / 2) h = max(h, p.h); return h; }
