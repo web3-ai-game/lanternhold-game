@@ -8,6 +8,6 @@
   "routes": [{ "pattern": "lantern.oece-x.com", "custom_domain": true }],
   "assets": { "directory": "./web", "binding": "ASSETS", "html_handling": "none", "run_worker_first": ["/", "/index.html", "/login.html", "/api/*"] },
   "d1_databases": [{ "binding": "DB", "database_name": "lanternhold", "database_id": "0ff796ba-38fe-48d4-83d5-27eab528908d" }],
-  "vars": { "ORIGIN": "https://lantern.oece-x.com", "GOOGLE_ID": "" },
+  "vars": { "ORIGIN": "https://lantern.oece-x.com", "GOOGLE_ID": "422576355554-s6qrd81dn9pkhpd4b7s1pkq1us5851e4.apps.googleusercontent.com" },
   "observability": { "enabled": true }
 }
