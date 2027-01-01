@@ -10,7 +10,7 @@ export class FollowCam {
   aim(p, dt) { const t = [p.x, this.y + 1.75 + this.r * .75, p.z], R = this.inn > .3 && this.T.room?.(p.x, -p.z, p.y), e = R && R.eye(...[t[0], -t[2], t[1]]), o = this.o ||= [0, 0, 0], k = 1 - Math.exp(-dt * 10); return t.map((q, i) => q + (o[i] += ((e ? e[i] - q : 0) - o[i]) * k)); }
   update(p, dt, recentre) {
     const k = 1 - Math.exp(-dt * 14); if (recentre) { this.off = Math.atan2(Math.sin(this.off), Math.cos(this.off)); this.off *= Math.exp(-dt * 3); } this.y = this.y === null ? p.y : this.y + (p.y - this.y) * k; this.dist += (this.want - this.dist) * k;
-    const cy = Math.cos(this.yaw), sy = Math.sin(this.yaw), cp = Math.cos(this.pitch), t = this.aim(p, dt), d = [sy * cp, Math.sin(this.pitch), cy * cp], m = this.T.ray(t, d, this.dist + this.r * 2 + .3) - .3, g = Math.max(this.inn > .3 ? .05 : .9, Math.min(this.dist + this.r * 2, m)); this.cur += (g - this.cur) * (g < this.cur ? 1 - Math.exp(-dt * 25) : 1 - Math.exp(-dt * 4));
+    const cy = Math.cos(this.yaw), sy = Math.sin(this.yaw), cp = Math.cos(this.pitch), t = this.aim(p, dt), d = [sy * cp, Math.sin(this.pitch), cy * cp], m = this.T.ray(t, d, this.dist + this.r * 2 + .3) - .3, g = Math.max(this.inn > .3 ? .05 : .9, Math.min(this.dist + this.r * 2, m)); const to = this.cur + (g - this.cur) * (1 - Math.exp(-dt * (g < this.cur ? 25 : 4))); this.cur = Math.max(this.cur * Math.exp(-dt * 9), Math.min(this.cur * Math.exp(dt * 2.4), to));      // 照比例限速：人在畫面上不會一格就放大或縮小一大截
     const c = this.cam; c.position.set(t[0] + d[0] * this.cur, t[1] + d[1] * this.cur, t[2] + d[2] * this.cur); c.lookAt(t[0] - d[0] * 4, t[1] - d[1] * 4 + .25, t[2] - d[2] * 4);
   }
 }

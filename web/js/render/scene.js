@@ -47,10 +47,11 @@ export class View {
   /* 鞍具：鞍毯、鞍座、胸帶，掛在紙燈鹿背上；尺寸照鹿背量的（背高 1.42、半寬 .22） */
   saddle() {
     const g = new THREE.Group(), box = (w, h, d, x, y, z, c, k, rz = 0, rx = 0) => { const q = new THREE.BoxGeometry(w, h, d, 1, 1, 1), n = q.attributes.position.count, col = new THREE.Color(c), a = new Float32Array(n * 4); for (let i = 0; i < n; i++) a.set([col.r, col.g, col.b, .15], i * 4); q.setAttribute('color', new THREE.BufferAttribute(a, 4)); const m = new THREE.Mesh(q, k); m.position.set(x, y, z); m.rotation.set(rx, 0, rz); m.castShadow = m.receiveShadow = true; g.add(m); }, M = W.paint({ scale: 2.4, k: .7 }), Me = W.paint({ kind: 'metal', scale: 3 });
-    box(.40, .045, .62, 0, 1.455, 0, '#234E8E', M); for (const s of [-1, 1]) { box(.045, .44, .62, s * .262, 1.25, 0, '#234E8E', M, s * .10); box(.05, .05, .66, s * .285, 1.03, 0, '#E0A93A', Me, s * .10); box(.05, .42, .05, s * .265, 1.25, -.32, '#E0A93A', Me, s * .10); box(.05, .42, .05, s * .265, 1.25, .32, '#E0A93A', Me, s * .10); box(.045, .34, .05, s * .295, 1.12, -.05, '#5B3A22', M, s * .10); box(.13, .035, .14, s * .33, .94, -.05, '#B9812B', Me); }
+    box(.40, .045, .62, 0, 1.455, 0, '#234E8E', M); for (const s of [-1, 1]) { box(.045, .44, .62, s * .262, 1.25, 0, '#234E8E', M, s * .10); box(.05, .05, .66, s * .285, 1.03, 0, '#E0A93A', Me, s * .10); box(.05, .42, .05, s * .265, 1.25, -.32, '#E0A93A', Me, s * .10); box(.05, .42, .05, s * .265, 1.25, .32, '#E0A93A', Me, s * .10); box(.03, .42, .05, s * .335, 1.215, -.06, '#5B3A22', M, s * .16); box(.13, .035, .14, s * .375, 1.00, -.07, '#B9812B', Me); }
     box(.30, .07, .46, 0, 1.505, .02, '#5B3A22', M); box(.27, .15, .07, 0, 1.56, .25, '#6B4528', M, 0, .25); box(.10, .15, .07, 0, 1.56, -.20, '#6B4528', M, 0, -.3); box(.11, .04, .08, 0, 1.64, -.215, '#E0A93A', Me, 0, -.3);
     for (const K of [M, Me]) { const l = g.children.filter(m => m.material === K), at = { position: [], normal: [], uv: [], color: [] }; for (const m of l) { m.updateMatrix(); const q = m.geometry.applyMatrix4(m.matrix).toNonIndexed(); for (const n in at) at[n].push(...q.attributes[n].array); g.remove(m); } const q = new THREE.BufferGeometry(); for (const n in at) q.setAttribute(n, new THREE.Float32BufferAttribute(at[n], { uv: 2, color: 4 }[n] || 3)); const m = new THREE.Mesh(q, K); m.castShadow = true; m.receiveShadow = true; g.add(m); }
     const b = this.mount.bones.body, r = this.mount.anim.rest.body; g.position.set(-r.x, -r.y, -r.z); b.add(g); this.mount.g.scale.setScalar(1.24);
+    const R = this.reins = new THREE.Group(), q = new THREE.BoxGeometry(.016, .022, 1), n = q.attributes.position.count, c = new THREE.Color('#5B3A22'); q.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: n }, () => [c.r, c.g, c.b, .15]).flat(), 4)); for (let i = 0; i < 2; i++) { const o = new THREE.Mesh(q, M); o.castShadow = true; o.frustumCulled = false; R.add(o); } R.visible = false; this.scene.add(R);
   }
   /* 每個頂點記下「多少屬於披風、多少屬於錘子」，染色與烈焰附魔靠它找範圍 */
   mark(o) { const g = o.geometry, I = g.attributes.skinIndex, K = g.attributes.skinWeight, n = I.count, a = new Float32Array(n * 2), B = o.skeleton.bones.map(b => /^cape/.test(b.name) ? 0 : b.name === 'hammer' ? 1 : -1); for (let i = 0; i < n; i++) for (let k = 0; k < 4; k++) { const b = B[I.getComponent(i, k)]; if (b >= 0) a[i * 2 + b] += K.getComponent(i, k); } g.setAttribute('part', new THREE.BufferAttribute(a, 2)); }
@@ -89,16 +90,31 @@ export class View {
   }
   /* 頭像洞在畫面上的位置：由介面量好傳進來，單位是佔畫面的比例 */
   setPortrait(x, y, rad) { this.pRect.value.set(x / innerWidth, y / innerHeight, rad / innerWidth, rad / innerHeight); }
-  sync(id, e, a, dt, look) {      // a：固定步長之間的內插比例
-    const A = this.actors[id], p = A.prev || e, x = p.x + (e.x - p.x) * a, y = p.y + (e.y - p.y) * a, z = p.z + (e.z - p.z) * a; let d = e.yaw - p.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); A.g.position.set(x, y, z); (A.base ||= new THREE.Vector3()).copy(A.g.position); A.g.rotation.y = p.yaw + d * a; A.anim.update(e, dt, look); return A;
+  sync(id, e, at, dt, look) {      // at：這一刻該畫在哪裡（link.pose）
+    const A = this.actors[id]; A.g.position.set(at.x, at.y, at.z); (A.base ||= new THREE.Vector3()).copy(A.g.position); A.g.rotation.y = at.yaw; A.anim.update(e, dt, look); return A;
   }
   /* 騎乘：坐騎走自己的步伐，人跟著鹿背起伏；錘與盾掛在鞍側 */
   /* 專業的東西要等世界資料到了才擺 */
   works(world) { this.work = new Works(this, world); this.yard = this.work.yard = new Yard(this, world, this.work); this.den = this.work.den = new Den(this, world, this.work); this.rooms = this.work.rooms = new Rooms(this, world, this.den); this.crowd = new Crowd(this, world); return this.work; }
   ride(e, dt) {
-    const P = this.actors.player, m = this.mount, on = !!e.mount; if (on !== m.g.visible) { m.g.visible = on; const b = P.bones, h = on ? m.bones.body : null, s = 1 / 1.24; if (on) { h.add(b.hammer, b.shield); b.hammer.scale.setScalar(s); b.shield.scale.setScalar(s); } else { b.handR.add(b.hammer); b.foreL.add(b.shield); b.hammer.scale.setScalar(1); b.shield.scale.setScalar(1); b.hammer.position.copy(P.anim.rest.hammer); b.shield.position.copy(P.anim.rest.shield); } P.anim.riding = on; }
-    if (!on) return; m.g.position.copy(P.g.position); m.g.rotation.y = P.g.rotation.y; const r = m.anim.rest.body, B = m.bones.body; if (e.speed > .8) for (const [hx, hz, q] of m.anim.hit) { const y = m.g.rotation.y, c = Math.cos(y), t = Math.sin(y), x = hx * q * 1.24, z = hz * 1.24; this.bloomAt(e.x + x * c + z * t, e.y, e.z - x * t + z * c, e.buffs?.ench_hoof); }
-    m.anim.update(e, dt); P.anim.ride(e, dt, B); P.g.position.y += (B.position.y + 1.52 - r.y) * 1.24 - .80; P.bones.hammer.position.set(.47, .93 - r.y, .02 - r.z); P.bones.hammer.rotation.set(Math.PI / 2 - .10, 0, 0); P.bones.shield.position.set(-.35, 1.20 - r.y, .52 - r.z); P.bones.shield.rotation.set(0, .10, -.10);
+    const K = 1.24, P = this.actors.player, m = this.mount, on = !!e.mount, b = P.bones, puff = () => { for (let i = 0; i < 9; i++) { const a = i * .7, r = .35 + (i % 3) * .3; this.bloomAt(P.base.x + Math.cos(a) * r, P.base.y, P.base.z + Math.sin(a) * r); } };
+    if (on !== m.g.visible) {
+      m.g.visible = this.reins.visible = on; const s = 1 / K; if (on) { m.bones.body.add(b.hammer, b.shield); b.hammer.scale.setScalar(s); b.shield.scale.setScalar(s); } else { b.handR.add(b.hammer); b.foreL.add(b.shield); b.hammer.scale.setScalar(1); b.shield.scale.setScalar(1); b.hammer.position.copy(P.anim.rest.hammer); b.shield.position.copy(P.anim.rest.shield); P.anim.air = 1; } P.anim.riding = on;
+      if (this.rt !== undefined) { this.rt = 0; puff(); } else this.rt = 9;      // 進遊戲時就在騎：不用再演一次
+    }
+    this.rt = (this.rt ?? 9) + dt; if (!on) { if (this.rt < .3) P.g.position.y += this.seat * (1 - (this.rt / .3) ** 2); return; }      // 下來：人從鞍上落地，不是瞬間矮一截
+    m.g.position.copy(P.g.position); m.g.rotation.y = P.g.rotation.y; const r = m.anim.rest.body, B = m.bones.body, q = Math.min(1, this.rt / .38), up = q * q * (3 - 2 * q); m.g.scale.setScalar(K * (.55 + .45 * up)); if (e.speed > .8) for (const [hx, hz, q] of m.anim.hit) { const y = m.g.rotation.y, c = Math.cos(y), t = Math.sin(y), x = hx * q * K, z = hz * K; this.bloomAt(P.base.x + x * c + z * t, P.base.y, P.base.z - x * t + z * c, e.buffs?.ench_hoof); }
+    m.anim.size = K; m.anim.update(e, dt); P.anim.ride(e, dt, m.anim);
+    /* 人坐在鞍上那一點：鹿背俯仰、側傾時跟著一起走；奔馳往下沉時膝蓋吸掉一部分 */
+    const S = (this._sd ||= new THREE.Vector3()).set(0, 1.52 - r.y, -r.z).applyEuler(B.rotation).add(B.position).multiplyScalar(K); S.y += Math.max(0, -m.anim.bob) * .45 - .80; this.seat = S.y; S.applyAxisAngle(THREE.Object3D.DEFAULT_UP, m.g.rotation.y); P.g.position.x += S.x; P.g.position.z += S.z; P.g.position.y += S.y * up + Math.sin(q * Math.PI) * .22;
+    /* 鞍側的錘與盾：慢半拍輕輕晃 */
+    const g = m.anim.gal, w = Math.sin(m.anim.ph * Math.PI * 2 - 1.2) * g; b.hammer.position.set(.40, 1.02 - r.y, .34 - r.z); b.hammer.rotation.set(.95 + w * .05, 0, w * .03); b.shield.position.set(-.36, 1.24 - r.y, .50 - r.z); b.shield.rotation.set(w * .04, .10, -.10 - Math.abs(w) * .04);
+    this.rein();
+  }
+  /* 韁繩：從鹿的嘴邊拉到兩隻手 */
+  rein() {
+    const M = this.mount, b = this.actors.player.bones, A = this._ra ||= new THREE.Vector3(), B = this._rb ||= new THREE.Vector3(); M.g.updateMatrixWorld(true); this.actors.player.g.updateMatrixWorld(true);
+    this.reins.children.forEach((o, i) => { const x = i ? 1 : -1; M.bones.head.localToWorld(A.set(x * .06, -.02, -.16)); b[i ? 'handR' : 'handL'].localToWorld(B.set(0, -.06, 0)); o.position.copy(A).add(B).multiplyScalar(.5); o.scale.set(1, 1, A.distanceTo(B)); o.lookAt(B); });
   }
   /* 現在幾點（0–24，可帶小數）：天色、日月、燈火一起換 */
   clock(h) { return this.lit = setDay(h, this.sunAt); }

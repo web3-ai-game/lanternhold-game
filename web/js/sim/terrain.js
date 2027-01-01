@@ -34,7 +34,11 @@ export function makeTerrain(map, lay) {
   const home = lay.home ? new Home(lay.home) : null;
   /* 自家屋子：腳在地面以下很多才算進了地下室；hut 是地面上房子那一塊 */
   const hut = (x, n, m = 0) => home && abs(x - home.x) < 13 && abs(n - home.n) < 13 && home.over(...home.local(x, n), m);
-  const under = (x, n, feet) => !!home && feet !== undefined && !room(x, n, feet) && (hut(x, n, -.4) ? feet < home.y0 - .9 : home.near(x, n) && feet < base(x, n) - 1.5); if (home) home.under = under;
+  const under = (x, n, feet) => !!home && feet !== undefined && !room(x, n, feet) && (hut(x, n, -.4) ? feet < home.y0 - .9 : home.near(x, n) && feet < base(x, n) - 1.5); if (home) {
+    home.under = under;
+    /* 人真的在自家屋子或地下室的範圍內。附近的溪谷和街道比屋子低，只看高度會把站在街上的人當成在地下，外面整個變黑 */
+    home.beneath = (x, n, feet) => home.over(...home.local(x, n)) || under(x, n, feet);
+  }
   const base = (x, n) => x > Y[0] && x < Y[2] && n > Y[1] && n < Y[3] ? ground(x, n) : land(x, n);
   const bare = (x, z) => { let h = base(x, -z); for (const p of Pf.at(x, -z)) if (abs(x - p.x) < p.w / 2 && abs(-z - p.n) < p.d / 2) h = max(h, p.h); return h; };      // 不管屋裡地板的地面高
   function height(x, z, feet) { const n = -z; if (home) { if (under(x, n, feet)) return home.height(...home.local(x, n), feet); if (hut(x, n)) return home.height(...home.local(x, n), feet ?? home.y0); } const R = room(x, n, feet); if (R) return R.y0 + R.height(...R.local(x, n), feet === undefined ? 0 : (feet - R.y0) / R.s) * R.s; let h = base(x, n); for (const p of Pf.at(x, n)) if (abs(x - p.x) < p.w / 2 && abs(n - p.n) < p.d / 2) h = max(h, p.h); return h; }
@@ -58,7 +62,9 @@ export function makeTerrain(map, lay) {
   /* 從 p 往 d 走多遠會撞到地面、牆、屋或礦道頂（鏡頭用） */
   function ray(p, d, maxd, step = .2) {
     /* 在屋裡或地下室：鏡頭留在有空氣的地方 */
-    if (home && (under(p[0], -p[2], p[1] - .6) || hut(p[0], -p[2], -.3))) { for (let t = step; t <= maxd; t += step) if (!home.air(...home.local(p[0] + d[0] * t, -p[2] - d[2] * t), p[1] + d[1] * t)) return t - step; return maxd; }
+    if (home && (under(p[0], -p[2], p[1] - .6) || hut(p[0], -p[2], -.3))) { maxd = min(maxd, home.shaftRay(...home.local(p[0], -p[2]), d[0] * home.c - d[2] * home.s, -d[2] * home.c - d[0] * home.s)); for (let t = step; t <= maxd; t += step) if (!home.air(...home.local(p[0] + d[0] * t, -p[2] - d[2] * t), p[1] + d[1] * t)) return t - step; return maxd; }
+    /* 平常離牆留 .45。人貼著牆時頭已經在這一圈裡，那面牆就只留「人離它多遠」，不然鏡頭會整個撞到臉上 */
+    const gap = (o, x, n) => o.k === 0 ? hypot(max(0, abs((x - o.x) * o.c + (n - o.n) * o.s) - o.w / 2), max(0, abs((n - o.n) * o.c - (x - o.x) * o.s) - o.d / 2)) : o.k === 1 ? hypot(x - o.x, n - o.n) - o.r : segDist(x, n, o.a, o.b) - o.r, room0 = new Map(), keep = o => { let m = room0.get(o); if (m === undefined) room0.set(o, m = min(o.k === 0 ? .45 : .3, gap(o, p[0], -p[2]) - .03)); return m; };
     let R = room(p[0], -p[2], p[1] - .6), Z = 1, own = R; const top = ceil(p[0], p[2]) < Infinity;
     for (let t = step; t <= maxd; t += step) {
       const x = p[0] + d[0] * t, y = p[1] + d[1] * t, z = p[2] + d[2] * t, n = -z;
@@ -66,7 +72,7 @@ export function makeTerrain(map, lay) {
       if (R) { const [u, v] = R.local(x, n), q = R.zone(u, v); if (q) { if (!R.air(u, v, (y - R.y0) / R.s)) return t - step; Z = q; continue; } if (Z !== 2) return t - step; R = null; }
       if (own) { const [u, v] = own.local(x, n), S = own.S; if (v > S.front - 1.1 && abs(u - S.door.u) < S.door.w / 2 + .5 && y > own.y0 + .3 && y < own.y0 + S.door.h * own.s - .1) continue; own = null; }
       if (y < height(x, z) + .25) return t - step; if (top) { const [e, c] = inCave(x, n); if (e > -.35 && x > 108 || c && y > c - .55 - max(0, 1.2 + e) * .8) return t - step; }
-      if (moved(x, n, .35, null, y)) return t - step; for (const o of G.at(x, n)) if (o.tall && y < o.tall && (o.k === 0 ? abs((x - o.x) * o.c + (n - o.n) * o.s) < o.w / 2 + .45 && abs((n - o.n) * o.c - (x - o.x) * o.s) < o.d / 2 + .45 : o.k === 1 ? hypot(x - o.x, n - o.n) < o.r + .3 : segDist(x, n, o.a, o.b) < o.r + .3)) return t - step;
+      if (moved(x, n, .35, null, y)) return t - step; for (const o of G.at(x, n)) if (o.tall && y < o.tall && gap(o, x, n) < keep(o)) { /* 取樣是一格 20 公分，再往回夾準，鏡頭才不會一階一階跳 */ let a = t - step, b = t; for (let i = 0; i < 5; i++) { const q = (a + b) / 2; if (gap(o, p[0] + d[0] * q, -p[2] - d[2] * q) < keep(o)) b = q; else a = q; } return a; }
     }
     return maxd;
   }
