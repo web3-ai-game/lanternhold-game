@@ -6,11 +6,13 @@ export class Spring { constructor(k, d) { this.k = k; this.d = d; this.x = 0; th
 /* 腿鏈：seg 是各節靜止向量 [前, 上]，sg 是屈曲方向；求屈曲量與總角讓末端到達 (f, y) */
 function legIK(seg, sg, f, y) {
   const at = k => { let F = 0, Y = 0; for (let i = 0; i < seg.length; i++) { const a = sg[i] * k, c = cos(a), s = sin(a), [p, q] = seg[i]; F += p * c - q * s; Y += p * s + q * c; } return [F, Y]; };
-  const D = hypot(f, y); let lo = -.25, hi = 1.75; for (let i = 0; i < 12; i++) { const m = (lo + hi) / 2, [a, b] = at(m); if (hypot(a, b) > D) lo = m; else hi = m; }
+  /* 先找伸到最直的角度：再往回折膝蓋會前後翻。快伸直時放軟，不然差一公釐膝蓋就彈一大下 */
+  let best = 0, len = 0; for (let i = -12; i <= 12; i++) { const d = hypot(...at(i / 100)); if (d > len) { len = d; best = i / 100; } }
+  const D0 = hypot(f, y), s = len * .045, D = D0 > len - s ? len - s * exp((len - s - D0) / s) : D0; let lo = best, hi = 1.75; for (let i = 0; i < 12; i++) { const m = (lo + hi) / 2, [a, b] = at(m); if (hypot(a, b) > D) lo = m; else hi = m; }
   const k = (lo + hi) / 2, [a, b] = at(k), th = atan2(y, f) - atan2(b, a), t = atan2(sin(th), cos(th)); return seg.map((_, i) => t + sg[i] * k);
 }
 /* 一隻腳在週期 p 的位置：前後、抬高、踢腿角 */
-function foot(p, st, S, lift) { if (p < st) return [S * (.5 - p / st), 0, max(0, (p / st - .72) / .28), true]; const t = (p - st) / (1 - st), e = ease(t); return [S * (-.5 + e), lift * sin(PI * Math.pow(t, .85)), (1 - t) * (t < .5 ? 1 : .6) - t * .25, false]; }
+function foot(p, st, S, lift) { if (p < st) return [S * (.5 - p / st), 0, max(0, (p / st - .72) / .28), true]; const t = (p - st) / (1 - st), e = ease(t); return [S * (-.5 + e), lift * sin(PI * Math.pow(t, .85)), (1 - t) * (1 - .4 * ease(sat((t - .25) / .5))) - t * .25 * (1 - ease(sat((t - .8) / .2))), false]; }
 
 export class GuardAnim {
   constructor(bones) { this.b = bones; this.rest = {}; for (const k in bones) this.rest[k] = bones[k].position.clone(); this.ph = 0; this.run = 0; this.mv = 0; this.air = 0; this.t = 0; this.cape = new Spring(70, 9); this.cape2 = new Spring(55, 7); this.lx = new Spring(90, 5); this.lz = new Spring(90, 5); this.yv = 0; this.py = null; this.fall = new Spring(180, 16); this.wasAir = false; }
@@ -35,11 +37,11 @@ export class GuardAnim {
     this.attack(e, b, dt); this.labor(e, b, dt); if (this.gl > .01) this.soar(b); const S = b.hips.rotation.x + b.spine.rotation.x + b.chest.rotation.x, over = max(0, S + b.cape1.rotation.x + .01); b.cape1.rotation.x -= over; b.cape2.rotation.x = min(b.cape2.rotation.x, .02);      // 上身後仰時披風照樣垂直往下掛，不貼進腿裡
     b.lamp.rotation.set(this.lx.to(-mv * .10 - rn * .28 + sin(a * 2) * mv * .22, dt) - b.hips.rotation.x, 0, max(-.05, this.lz.to(.05 + sin(a) * mv * .16 + this.yv * .06, dt)));
   }
-  /* 坐姿：覆寫走路姿勢。B 是坐騎身體骨頭，跟著它前後點頭 */
-  ride(e, dt, B) {
-    const b = this.b, R = this.rest, t = this.t, g = this.gal = lerp(this.gal || 0, sat((e.speed || 0) / 9), 1 - exp(-dt * 5)), p = B.rotation.x, k = sin(t * 9) * g; b.root.rotation.y = 0; b.hips.position.set(R.hips.x, R.hips.y, R.hips.z); b.hips.rotation.set(p * .6 - .04, 0, 0); b.spine.rotation.set(-.05 - g * .16 - p * .4, 0, 0); b.chest.rotation.set(-.03 - g * .12 + k * .02 + sin(t * 1.7) * .012, this.yv * .04, 0); b.neck.rotation.set(g * .12, 0, 0); b.head.rotation.set(g * .10 + sin(t * 1.7) * .01, this.yv * .10, 0);
-    for (const [s, x] of [['L', -1], ['R', 1]]) { b['leg' + s].rotation.set(1.02 - g * .10, x * -.30, x * .56); b['shin' + s].rotation.set(-1.18 + g * .06, 0, x * -.34); b['foot' + s].rotation.set(.26, 0, x * -.10); b['arm' + s].rotation.set(.50 + g * .18 + k * .03, 0, x * .10); b['fore' + s].rotation.set(.78 - g * .16, x * .55, 0); b['hand' + s].rotation.set(0, 0, 0); }
-    const w = .06 * sin(t * 1.3) + .035 * sin(t * 2.9) + k * .05; b.cape1.rotation.set(-.86 - g * .22 + w + this.air * -.2, this.yv * .03, 0); b.cape2.rotation.set(-.10 - g * .16 + w * 1.4, 0, this.yv * .05); b.lamp.rotation.set(.5 + k * .1, 0, .3);
+  /* 坐姿：覆寫走路姿勢。M 是坐騎的動畫：人的起伏、前傾、側傾都跟著牠的步子，不自己數拍子 */
+  ride(e, dt, M) {
+    const b = this.b, R = this.rest, t = this.t, g = this.gal = lerp(this.gal || 0, sat((e.speed || 0) / 11), 1 - exp(-dt * 5)), B = M.b.body, p = B.rotation.x, z = M.roll, a = M.ph * TAU, k = sin(a - .6) * g, nk = M.b.neck1.rotation.x; b.root.rotation.y = 0; b.hips.position.set(R.hips.x, R.hips.y, R.hips.z); b.hips.rotation.set(p * .8 - .04 - g * .06, 0, z); b.spine.rotation.set(-.03 - g * .15 - p * .5, 0, -z * .35); b.chest.rotation.set(-.02 - g * .13 + k * .035 + sin(t * 1.7) * .012, this.yv * .05, -z * .25); b.neck.rotation.set(g * .14 - p * .2, 0, 0); b.head.rotation.set(g * .15 - k * .03 + sin(t * 1.7) * .01, this.yv * .10, -z * .3);
+    for (const [s, x] of [['L', -1], ['R', 1]]) { b['leg' + s].rotation.set(.95 + g * .10 - p * .5, x * -.20, x * .90); b['shin' + s].rotation.set(-1.05 - g * .12, 0, x * -.10); b['foot' + s].rotation.set(.16 + g * .06, 0, x * -.70); b['arm' + s].rotation.set(.34 + g * .26 - k * .05 - nk * .12, 0, x * .07); b['fore' + s].rotation.set(.92 - g * .18 + k * .05, x * .42, 0); b['hand' + s].rotation.set(0, 0, 0); }
+    const w = .05 * sin(t * 1.3) + .03 * sin(t * 2.9) + sin(a - 1.6) * g * .06; b.cape1.rotation.set(lerp(-.50, -1.02, g) + w + this.air * -.2, this.yv * .03, 0); b.cape2.rotation.set(lerp(-.34, -.20, g) + sin(a - 2.8) * g * .10 + w, 0, this.yv * .05); b.lamp.rotation.set(.5 + k * .1, 0, .3);
   }
   /* 專業動作：揮鎬、蹲下割草、握竿、敲打、調製。敲到的那一刻立 struck，讓特效對得上 */
   labor(e, b, dt) {
@@ -75,18 +77,21 @@ export class DeerAnim {
   constructor(bones) { this.b = bones; this.rest = {}; for (const k in bones) this.rest[k] = bones[k].position.clone(); this.ph = 0; this.mv = 0; this.run = 0; this.t = 0; this.hy = 0; this.hp = 0; this.bell = new Spring(80, 3.5); this.tail = new Spring(60, 6); this.hit = []; this.dn = {}; this.yv = 0; this.py = null; this.graze = 0; }
   /* look：相對自身的目標 [偏航, 俯仰] 或 null */
   update(e, dt, look) {
-    const b = this.b, R = this.rest, sp = e.speed || 0, k = 1 - exp(-dt * 6); this.t += dt; this.mv = lerp(this.mv, sat(sp / .7), k); this.run = lerp(this.run, sat((sp - 1.9) / 2), k); const mv = this.mv, rn = this.run, stride = lerp(1.35, 3.0, rn), st = lerp(.62, .40, rn); this.ph = fr(this.ph + sp * dt / stride); const p = this.ph, a = p * TAU, t = this.t, idle = 1 - mv; this.hit.length = 0;
+    const b = this.b, R = this.rest, sp = e.speed || 0, k = 1 - exp(-dt * 6); this.t += dt; this.mv = lerp(this.mv, sat(sp / .7), k); this.run = lerp(this.run, sat((sp - 1.9) / 2), k); const mv = this.mv, rn = this.run, sp1 = sp / (this.size || 1);
+    /* 三種步伐連續換：走 → 小跑 → 奔馳。奔馳一步跨 4.6 公尺、蹄子只有兩成時間着地。步幅要照放大後的體型算，蹄子才不會在地上滑；步頻壓在每秒兩三步，快了眼睛跟不上，看起來就是抖 */
+    const gl = this.gal = lerp(this.gal || 0, sat((sp1 - 4.5) / 4), k), turn = ease(rn), stride = lerp(lerp(1.35, 3.0, rn), 4.6, gl), st = lerp(lerp(.62, .33, rn), .21, gl); this.ph = fr(this.ph + sp1 * dt / stride * (e.ground === false ? .25 : 1)); const p = this.ph, a = p * TAU, t = this.t, idle = 1 - mv; this.hit.length = 0;
+    const ac = this.sp0 === undefined ? 0 : (sp1 - this.sp0) / max(dt, .001); this.sp0 = sp1; this.ac = lerp(this.ac || 0, max(-14, min(14, ac)), k); const beat = f => lerp(sin(a * 2 + f), sin(a + f), gl);      // 奔馳時身體一步只起伏一次
     const yv = this.py === null ? 0 : (((e.yaw - this.py + PI * 3) % TAU) - PI) / max(dt, .001); this.py = e.yaw; this.yv = lerp(this.yv, max(-3, min(3, yv)), k);
-    const br = sin(t * 1.25), drop = -.012 + br * .004 * idle - mv * lerp(.055, .13, rn) + mv * lerp(.012, .06, rn) * cos(a * 2 + rn), pitch = mv * lerp(.012, .075, rn) * sin(a * (rn > .5 ? 1 : 2)); b.body.position.set(R.body.x, R.body.y + drop, R.body.z); b.body.rotation.set(pitch, 0, mv * .018 * sin(a)); b.rear.rotation.set(-pitch * .4, this.yv * -.06, 0); b.chest.rotation.set(0, this.yv * .08, 0);
+    const br = sin(t * 1.25), bob = this.bob = mv * lerp(lerp(.012, .04, rn) * cos(a * 2 + rn), .05 * cos(a - 5.84), gl), drop = -.012 + br * .004 * idle - mv * lerp(.055, .13, rn) + bob, pitch = mv * lerp(.012, .07, rn) * lerp(sin(a * 2), sin(a), turn) + this.ac * .006, roll = this.roll = mv * .018 * sin(a) * (1 - gl * .6) + max(-.11, min(.11, this.yv * min(sp1, 9) * .0055)); b.body.position.set(R.body.x, R.body.y + drop, R.body.z); b.body.rotation.set(pitch, 0, roll); b.rear.rotation.set(-pitch * .4, this.yv * -.06, 0); b.chest.rotation.set(0, this.yv * .08, 0);
     const legs = [['ha', 'L', 0, 0], ['fa', 'L', .25, .52], ['ha', 'R', .5, .14], ['fa', 'R', .75, .64]];
     for (const [q, s, o0, o1] of legs) {
-      const hind = q === 'ha', pp = fr(p + (rn > .5 ? o1 : o0)), [f, up, kick, down] = foot(pp, st, min(stride * st, lerp(.86, 1.15, rn)), lerp(.13, .30, rn)), y0 = drop + (hind ? -.4 : .4) * pitch * -1;
+      const hind = q === 'ha', pp = fr(p + lerp(o0, o1, turn)), [f, up, kick, down] = foot(pp, st, stride * st, lerp(.13, .30, rn)), y0 = drop + (hind ? -.4 : .4) * pitch * -1;
       if (hind) { const F = -.08 + f * mv, Y = -.98 - y0 + up * mv, [A, B, C] = legIK([[.06, -.38], [-.20, -.24], [.06, -.36]], [1, -1, 1], F, Y); b['ha' + s].rotation.x = A - pitch * .6; b['hb' + s].rotation.x = B - A; b['hc' + s].rotation.x = C - B; b['hd' + s].rotation.x = -C - kick * .9 * mv; }
       else { const F = -.025 + f * mv, Y = -.93 - y0 + up * mv, [A, B] = legIK([[-.03, -.44], [.005, -.49]], [1, -1], F, Y); b['fa' + s].rotation.x = A - pitch; b['fb' + s].rotation.x = B - A; b['fc' + s].rotation.x = -B - kick * 1.0 * mv; }
       const key = q + s; if (down && !this.dn[key] && mv > .5) this.hit.push([hind ? .165 : .155, hind ? .55 : -.35, s === 'L' ? -1 : 1]); this.dn[key] = down;
     }
     const g = !look && idle > .9 && sin(t * .21 + 1) > .72 ? 1 : 0; this.graze = lerp(this.graze, g, 1 - exp(-dt * 1.6)); const gz = this.graze, [ly, lp] = look || [.35 * sin(t * .37) * idle, 0], kk = 1 - exp(-dt * 3.2); this.hy = lerp(this.hy, max(-1.5, min(1.5, ly)) * (1 - gz), kk); this.hp = lerp(this.hp, lp, kk);
-    const bob = mv * lerp(.05, .10, rn) * sin(a * 2 + .8), fw = -rn * .30 - gz * 1.25; b.neck1.rotation.set(fw * .9 + bob + br * .012, this.hy * .34, 0); b.neck2.rotation.set(fw * .55 - bob * .6, this.hy * .33, 0); b.head.rotation.set(-fw * .75 - bob * .4 + this.hp - gz * .1, this.hy * .33, this.hy * -.06);
-    const fl = x => max(0, sin(t * .9 + x)) ** 12; b.earL.rotation.set(0, fl(0) * .5 - rn * .5, .10 + fl(0) * .5 - rn * .2); b.earR.rotation.set(0, -fl(2) * .5 + rn * .5, -.10 - fl(2) * .5 + rn * .2); b.tail.rotation.set(this.tail.to(rn * .9 + mv * .15, dt), sin(t * 3.1) * .12 * (1 + 2 * fl(4)), 0); b.bell.rotation.set(this.bell.to(sin(a * 2) * mv * .35 + fw * -.8, dt), 0, 0);
+    const nod = mv * lerp(.05, .10, rn) * beat(.8), fw = -rn * .30 - gz * 1.25; b.neck1.rotation.set(fw * .9 + nod + br * .012, this.hy * .34, 0); b.neck2.rotation.set(fw * .55 - nod * .6, this.hy * .33, 0); b.head.rotation.set(-fw * .75 - nod * .4 + this.hp - gz * .1, this.hy * .33, this.hy * -.06);
+    const fl = x => max(0, sin(t * .9 + x)) ** 12; b.earL.rotation.set(0, fl(0) * .5 - rn * .5, .10 + fl(0) * .5 - rn * .2); b.earR.rotation.set(0, -fl(2) * .5 + rn * .5, -.10 - fl(2) * .5 + rn * .2); b.tail.rotation.set(this.tail.to(rn * .9 + mv * .15, dt), sin(t * 3.1) * .12 * (1 + 2 * fl(4)), 0); b.bell.rotation.set(this.bell.to(beat(0) * mv * .35 + fw * -.8, dt), 0, 0);
   }
 }
